@@ -1,0 +1,14 @@
+
+Synthetic kappa=2: n=2000, treated=0.36
+  sampler     mean|SMD|  max|SMD|   P(T)  uniq n
+  none            0.195     0.908   0.36    2000
+  count           0.202     0.909   0.50    1454
+  ipw             0.049     0.081   0.50    1091
+  overlap         0.046     0.050   0.50     616
+
+IHDP rep 1: n=672, treated=0.18
+  sampler     mean|SMD|  max|SMD|   P(T)  uniq n
+  none            0.184     0.380   0.18     672
+  count           0.196     0.382   0.50     246
+  ipw             0.101     0.280   0.50     360
+  overlap         0.086     0.123   0.50     196
