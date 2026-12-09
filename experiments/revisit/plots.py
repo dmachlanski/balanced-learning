@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -75,3 +76,74 @@ if __name__ == '__main__':
     synthetic(syn, 'pehe_out', 'out-of-sample √PEHE', 'results/synthetic_pehe.png')
     synthetic(syn, 'ate_err_out', '|ATE error|', 'results/synthetic_ate.png', absval=True)
     ihdp(pd.read_csv('results/ihdp.csv'), 'results/ihdp_pehe.png')
+
+
+NSTYLE = {
+    'uniform':        dict(color='#666666', marker='o', ls='-',  label='uniform batches'),
+    'count-sample':   dict(color='#f47230', marker='s', ls='-',  label='count-balanced batches (original)'),
+    'ipw-sample':     dict(color='#257de0', marker='^', ls='-',  label='IPW-sampled batches'),
+    'ipw-weight':     dict(color='#257de0', marker='^', ls='--', label='IPW-weighted loss', mfc='white'),
+    'overlap-sample': dict(color='#00b894', marker='D', ls='-',  label='overlap-sampled batches'),
+    'overlap-weight': dict(color='#00b894', marker='D', ls='--', label='overlap-weighted loss', mfc='white'),
+}
+ANAMES = {'tarnet': 'TARNet', 'snet': 'S-net'}
+
+
+def _line(ax, x, mu, se, st):
+    ax.fill_between(x, mu - se, mu + se, color=st['color'], alpha=0.10, lw=0)
+    ax.plot(x, mu, lw=2, ms=6, color=st['color'], marker=st['marker'], ls=st['ls'],
+            mfc=st.get('mfc', st['color']), label=st['label'])
+
+
+def neural_synthetic(df, fname):
+    df = df[df.split == 'out']
+    last = df[df.step == df.step.max()]
+    k = max(df.kappa)
+    fig, axes = plt.subplots(1, 4, figsize=(15, 3.8))
+    for j, arch in enumerate(['tarnet', 'snet']):
+        ax = axes[j]
+        for m, st in NSTYLE.items():
+            g = last[(last.arch == arch) & (last.method == m)].groupby('kappa')['pehe']
+            _line(ax, g.mean().index, g.mean().values, g.sem().values, st)
+        ax.set_title(f'{ANAMES[arch]}: after {df.step.max()} steps', color='#191919')
+        ax.set_xlabel('confounding strength κ'); ax.set_ylim(bottom=0)
+        ax = axes[2 + j]
+        sub = df[(df.arch == arch) & (df.kappa == k)]
+        for m, st in NSTYLE.items():
+            g = sub[sub.method == m].groupby('step')['pehe']
+            _line(ax, g.mean().index, g.mean().values, g.sem().values, st)
+        ax.set_xscale('log'); ax.set_title(f'{ANAMES[arch]}: κ={k:g}, over training', color='#191919')
+        ax.set_xlabel('SGD steps'); ax.set_ylim(bottom=0)
+    axes[0].set_ylabel('out-of-sample √PEHE')
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, frameon=False, ncol=6, loc='lower center', fontsize=9)
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    fig.savefig(fname, dpi=150)
+
+
+def neural_ihdp(df, fname):
+    """Geometric-mean √PEHE ratio vs uniform batches, over training steps (paired over replications)."""
+    df = df[df.split == 'out']
+    fig, axes = plt.subplots(1, 2, figsize=(11, 3.8), sharey=True)
+    for ax, arch in zip(axes, ['tarnet', 'snet']):
+        p = df[df.arch == arch].pivot_table(index=['seed', 'step'], columns='method', values='pehe')
+        for m, st in NSTYLE.items():
+            if m == 'uniform':
+                continue
+            r = np.log(p[m] / p['uniform']).groupby(level='step')
+            _line(ax, r.mean().index, np.exp(r.mean().values),
+                  np.exp(r.mean().values) * r.sem().values, st)
+        ax.axhline(1.0, color='#999999', lw=1, ls=':')
+        ax.set_xscale('log'); ax.set_xlabel('SGD steps')
+        ax.set_title(f'IHDP: {ANAMES[arch]}', color='#191919')
+    axes[0].set_ylabel('√PEHE ratio vs uniform (<1 better)')
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, frameon=False, ncol=3, loc='lower center', fontsize=9)
+    fig.tight_layout(rect=(0, 0.13, 1, 1))
+    fig.savefig(fname, dpi=150)
+
+
+if __name__ == '__main__' and os.path.exists('results/neural_synthetic.csv'):
+    neural_synthetic(pd.read_csv('results/neural_synthetic.csv'), 'results/neural_synthetic.png')
+if __name__ == '__main__' and os.path.exists('results/neural_ihdp.csv'):
+    neural_ihdp(pd.read_csv('results/neural_ihdp.csv'), 'results/neural_ihdp.png')
