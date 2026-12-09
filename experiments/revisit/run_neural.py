@@ -1,7 +1,7 @@
 """Neural CATE models (TARNet, S-net) trained with treatment-aware minibatch sampling vs loss weighting.
 
-Each method gets the same number of SGD steps. PEHE is recorded at several checkpoints to see
-whether the effect of balancing persists or fades with longer training.
+Each method gets the same SGD budget; 30% of the training data is held out and every method is
+early-stopped on its own (weighted) factual validation loss. PEHE is logged every eval_every steps.
 """
 import os
 import sys
@@ -68,7 +68,7 @@ class SNet(nn.Module):
         return self.forward(x, z), self.forward(x, o)
 
 
-def train_eval(arch, method, X, t, y, e, evalsets, steps, checkpoints, seed, bs=64, lr=1e-3, wd=1e-4):
+def train_eval(arch, method, X, t, y, e, val, evalsets, steps, checkpoints, seed, bs=64, lr=1e-3, wd=1e-4):
     torch.manual_seed(seed)
     ys_mu, ys_sd = y.mean(), y.std()
     Xt = torch.tensor(X, dtype=torch.float32)
@@ -77,6 +77,12 @@ def train_eval(arch, method, X, t, y, e, evalsets, steps, checkpoints, seed, bs=
     samp, wkind = METHODS[method]
     sampler = TreatmentAwareBatchSampler(t, samp, propensity=e, batch_size=bs, random_state=seed)
     w = torch.tensor(balancing_weights(t, e, wkind), dtype=torch.float32)
+    # validation loss uses the same objective the method optimises (sampling weights or loss weights)
+    Xv, tv, yv, ev = val
+    vkind = wkind if wkind != 'uniform' else samp
+    wv = torch.tensor(balancing_weights(tv, ev, vkind), dtype=torch.float32)
+    Xv, tv = torch.tensor(Xv, dtype=torch.float32), torch.tensor(tv, dtype=torch.float32)
+    yv = torch.tensor((yv - ys_mu) / ys_sd, dtype=torch.float32)
     net = {'tarnet': TARNet, 'snet': SNet}[arch](X.shape[1])
     opt = torch.optim.Adam(net.parameters(), lr=lr, weight_decay=wd)
     out = []
@@ -88,22 +94,27 @@ def train_eval(arch, method, X, t, y, e, evalsets, steps, checkpoints, seed, bs=
         opt.step()
         if step in checkpoints:
             with torch.no_grad():
+                vloss = (wv * (net(Xv, tv) - yv) ** 2).mean().item()
                 for name, (Xe, tau) in evalsets.items():
                     m0, m1 = net.mu(torch.tensor(Xe, dtype=torch.float32))
                     pred = (m1 - m0).numpy() * ys_sd
-                    out.append(dict(arch=arch, method=method, step=step, split=name,
+                    out.append(dict(arch=arch, method=method, step=step, split=name, val_loss=vloss,
                                     pehe=np.sqrt(np.mean((pred - tau) ** 2)), ate_err=pred.mean() - tau.mean()))
     return out
 
 
-def run_rep(X, t, y, tau, Xte, tau_te, steps, checkpoints, seed, archs):
+def run_rep(X, t, y, tau, Xte, tau_te, steps, checkpoints, seed, archs, val_frac=0.3):
+    from sklearn.model_selection import train_test_split
     torch.set_num_threads(1)
-    e = np.clip(default_propensity_model().fit(X, t).predict_proba(X)[:, 1], 0.01, 0.99)
+    tr, va = train_test_split(np.arange(len(t)), test_size=val_frac, stratify=t, random_state=seed)
+    pm = default_propensity_model().fit(X[tr], t[tr])
+    e = np.clip(pm.predict_proba(X)[:, 1], 0.01, 0.99)
+    val = (X[va], t[va], y[va], e[va])
     ev = {'in': (X, tau), 'out': (Xte, tau_te)}
     res = []
     for arch in archs:
         for m in METHODS:
-            res += train_eval(arch, m, X, t, y, e, ev, steps, checkpoints, seed)
+            res += train_eval(arch, m, X[tr], t[tr], y[tr], e[tr], val, ev, steps, checkpoints, seed)
     for r in res:
         r['seed'] = seed
     return res
@@ -134,11 +145,12 @@ if __name__ == '__main__':
     p.add_argument('--data_path')
     p.add_argument('--reps', type=int, default=10)
     p.add_argument('--kappas', type=float, nargs='+', default=[0.0, 1.0, 2.0, 3.0])
-    p.add_argument('--steps', type=int, default=8000)
+    p.add_argument('--steps', type=int, default=4000)
+    p.add_argument('--eval_every', type=int, default=100)
     p.add_argument('--archs', nargs='+', default=['tarnet', 'snet'])
     p.add_argument('-o', required=True)
     a = p.parse_args()
-    cps = {s for s in (250, 500, 1000, 2000, 4000, 8000, 16000) if s <= a.steps} | {a.steps}
+    cps = set(range(a.eval_every, a.steps + 1, a.eval_every))
     if a.dataset == 'synthetic':
         jobs = [delayed(synthetic_job)(k, r, a.steps, cps, a.archs) for k in a.kappas for r in range(a.reps)]
     else:
@@ -146,6 +158,8 @@ if __name__ == '__main__':
     res = Parallel(n_jobs=-1, verbose=5)(jobs)
     df = pd.DataFrame([x for rr in res for x in rr])
     df.to_csv(a.o, index=False)
+    out = df[df.split == 'out']
+    best = out.loc[out.groupby(['arch', 'method', 'seed'] + (['kappa'] if 'kappa' in out else []))['val_loss'].idxmin()]
     keys = ['arch', 'method'] + (['kappa'] if a.dataset == 'synthetic' else [])
-    last = df[(df.split == 'out') & (df.step == a.steps)]
-    print(last.groupby(keys)['pehe'].mean().unstack(keys[-1] if a.dataset == 'synthetic' else 'arch').round(3).to_string())
+    print('Out-of-sample sqrt(PEHE), early-stopped on each method\'s validation loss')
+    print(best.groupby(keys)['pehe'].mean().unstack(keys[-1] if a.dataset == 'synthetic' else 'arch').round(3).to_string())

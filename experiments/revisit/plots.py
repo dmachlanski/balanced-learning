@@ -91,13 +91,18 @@ ANAMES = {'tarnet': 'TARNet', 'snet': 'S-net'}
 
 def _line(ax, x, mu, se, st):
     ax.fill_between(x, mu - se, mu + se, color=st['color'], alpha=0.10, lw=0)
-    ax.plot(x, mu, lw=2, ms=6, color=st['color'], marker=st['marker'], ls=st['ls'],
+    ax.plot(x, mu, lw=2, ms=6, markevery=0.1, color=st['color'], marker=st['marker'], ls=st['ls'],
             mfc=st.get('mfc', st['color']), label=st['label'])
+
+
+def early_stopped(df, extra=()):
+    keys = ['arch', 'method', 'seed'] + list(extra)
+    return df.loc[df.groupby(keys)['val_loss'].idxmin()]
 
 
 def neural_synthetic(df, fname):
     df = df[df.split == 'out']
-    last = df[df.step == df.step.max()]
+    last = early_stopped(df, ['kappa'])
     k = max(df.kappa)
     fig, axes = plt.subplots(1, 4, figsize=(15, 3.8))
     for j, arch in enumerate(['tarnet', 'snet']):
@@ -105,7 +110,7 @@ def neural_synthetic(df, fname):
         for m, st in NSTYLE.items():
             g = last[(last.arch == arch) & (last.method == m)].groupby('kappa')['pehe']
             _line(ax, g.mean().index, g.mean().values, g.sem().values, st)
-        ax.set_title(f'{ANAMES[arch]}: after {df.step.max()} steps', color='#191919')
+        ax.set_title(f'{ANAMES[arch]}: early-stopped', color='#191919')
         ax.set_xlabel('confounding strength κ'); ax.set_ylim(bottom=0)
         ax = axes[2 + j]
         sub = df[(df.arch == arch) & (df.kappa == k)]
@@ -121,25 +126,38 @@ def neural_synthetic(df, fname):
     fig.savefig(fname, dpi=150)
 
 
-def neural_ihdp(df, fname):
-    """Geometric-mean √PEHE ratio vs uniform batches, over training steps (paired over replications)."""
+def neural_ihdp(df, fname, n_boot=2000):
+    """Left: early-stopped √PEHE ratio vs uniform (paired, 95% bootstrap CI). Right: ratio over training."""
     df = df[df.split == 'out']
-    fig, axes = plt.subplots(1, 2, figsize=(11, 3.8), sharey=True)
-    for ax, arch in zip(axes, ['tarnet', 'snet']):
+    es = early_stopped(df)
+    rng = np.random.default_rng(0)
+    methods = [m for m in NSTYLE if m != 'uniform']
+    fig, axes = plt.subplots(1, 4, figsize=(16, 3.8))
+    for j, arch in enumerate(['tarnet', 'snet']):
+        ax = axes[j]
+        p = es[es.arch == arch].pivot(index='seed', columns='method', values='pehe')
+        y = np.arange(len(methods))[::-1]
+        for yi, m in zip(y, methods):
+            r = np.log(p[m] / p['uniform']).values
+            boots = [r[rng.integers(0, len(r), len(r))].mean() for _ in range(n_boot)]
+            lo, hi = np.exp(np.percentile(boots, [2.5, 97.5]))
+            st = NSTYLE[m]
+            ax.plot([lo, hi], [yi, yi], color=st['color'], lw=2, ls=st['ls'])
+            ax.plot(np.exp(r.mean()), yi, st['marker'], color=st['color'], ms=7, mfc=st.get('mfc', st['color']))
+        ax.axvline(1.0, color='#999999', lw=1, ls=':')
+        ax.set_yticks(y); ax.set_yticklabels([NSTYLE[m]['label'] for m in methods] if j == 0 else [])
+        ax.set_xlabel('√PEHE ratio vs uniform (<1 better)')
+        ax.set_title(f'IHDP {ANAMES[arch]}: early-stopped', color='#191919')
+        ax = axes[2 + j]
         p = df[df.arch == arch].pivot_table(index=['seed', 'step'], columns='method', values='pehe')
-        for m, st in NSTYLE.items():
-            if m == 'uniform':
-                continue
+        for m in methods:
             r = np.log(p[m] / p['uniform']).groupby(level='step')
-            _line(ax, r.mean().index, np.exp(r.mean().values),
-                  np.exp(r.mean().values) * r.sem().values, st)
+            mu = np.exp(r.mean().values)
+            _line(ax, r.mean().index, mu, mu * r.sem().values, dict(NSTYLE[m], marker=None))
         ax.axhline(1.0, color='#999999', lw=1, ls=':')
-        ax.set_xscale('log'); ax.set_xlabel('SGD steps')
-        ax.set_title(f'IHDP: {ANAMES[arch]}', color='#191919')
-    axes[0].set_ylabel('√PEHE ratio vs uniform (<1 better)')
-    h, l = axes[0].get_legend_handles_labels()
-    fig.legend(h, l, frameon=False, ncol=3, loc='lower center', fontsize=9)
-    fig.tight_layout(rect=(0, 0.13, 1, 1))
+        ax.set_xscale('log'); ax.set_xlabel('SGD steps'); ax.set_ylabel('√PEHE ratio vs uniform')
+        ax.set_title(f'IHDP {ANAMES[arch]}: over training', color='#191919')
+    fig.tight_layout()
     fig.savefig(fname, dpi=150)
 
 
