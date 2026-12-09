@@ -120,7 +120,7 @@ with 95% bootstrap CIs. Values below 1 are better.
 | S / LightGBM | 1.13 | 0.94 (64%) | 1.17 | 0.97 | IPW weighted fit 0.91 |
 | S / ridge | 1.01 | 0.99 | 1.03 | 1.00 | nothing matters |
 
-Full table: `results/ihdp_paired.txt`. The mean-based table is in `results/ihdp.log`.
+Full table: `results/ihdp_paired.txt`. Raw per-replication scores: `results/ihdp.csv`.
 
 On IHDP, overlap rejection sampling keeps ~196 of 672 units per resample (~98 of ~123 treated, but
 only ~98 of ~549 controls). For flexible learners that is too little data, and the variance cost dominates. IPW resampling keeps
