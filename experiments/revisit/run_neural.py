@@ -2,6 +2,7 @@
 
 Each method gets the same SGD budget; 30% of the training data is held out and every method is
 early-stopped on its own (weighted) factual validation loss. PEHE is logged every eval_every steps.
+Causal selection criteria (DR pseudo-outcome risk, R-loss) with cross-fitted nuisances are logged too.
 """
 import os
 import sys
@@ -22,7 +23,6 @@ warnings.filterwarnings('ignore')
 # method -> (batch sampling scheme, loss weighting scheme)
 METHODS = {
     'uniform':        ('uniform', 'uniform'),
-    'count-sample':   ('count', 'uniform'),
     'ipw-sample':     ('ipw', 'uniform'),
     'overlap-sample': ('overlap', 'uniform'),
     'ipw-weight':     ('uniform', 'ipw'),
@@ -78,11 +78,14 @@ def train_eval(arch, method, X, t, y, e, val, evalsets, steps, checkpoints, seed
     sampler = TreatmentAwareBatchSampler(t, samp, propensity=e, batch_size=bs, random_state=seed)
     w = torch.tensor(balancing_weights(t, e, wkind), dtype=torch.float32)
     # validation loss uses the same objective the method optimises (sampling weights or loss weights)
-    Xv, tv, yv, ev = val
+    Xv, tv, yv, ev, mu0v, mu1v = val
+    # causal selection targets on the validation split (cross-fitted nuisances, original y units)
+    phi_v = mu1v - mu0v + tv * (yv - mu1v) / ev - (1 - tv) * (yv - mu0v) / (1 - ev)  # DR pseudo-outcome
+    ry_v, rt_v = yv - (ev * mu1v + (1 - ev) * mu0v), tv - ev                            # R-loss residuals
     vkind = wkind if wkind != 'uniform' else samp
     wv = torch.tensor(balancing_weights(tv, ev, vkind), dtype=torch.float32)
-    Xv, tv = torch.tensor(Xv, dtype=torch.float32), torch.tensor(tv, dtype=torch.float32)
-    yv = torch.tensor((yv - ys_mu) / ys_sd, dtype=torch.float32)
+    Xv, tv_t = torch.tensor(Xv, dtype=torch.float32), torch.tensor(tv, dtype=torch.float32)
+    yv_t = torch.tensor((yv - ys_mu) / ys_sd, dtype=torch.float32)
     net = {'tarnet': TARNet, 'snet': SNet}[arch](X.shape[1])
     opt = torch.optim.Adam(net.parameters(), lr=lr, weight_decay=wd)
     out = []
@@ -94,13 +97,32 @@ def train_eval(arch, method, X, t, y, e, val, evalsets, steps, checkpoints, seed
         opt.step()
         if step in checkpoints:
             with torch.no_grad():
-                vloss = (wv * (net(Xv, tv) - yv) ** 2).mean().item()
+                vloss = (wv * (net(Xv, tv_t) - yv_t) ** 2).mean().item()
+                m0v, m1v = net.mu(Xv)
+                tau_v = (m1v - m0v).numpy() * ys_sd
+                dr_risk = np.mean((tau_v - phi_v) ** 2)
+                r_loss = np.mean((ry_v - rt_v * tau_v) ** 2)
                 for name, (Xe, tau) in evalsets.items():
                     m0, m1 = net.mu(torch.tensor(Xe, dtype=torch.float32))
                     pred = (m1 - m0).numpy() * ys_sd
                     out.append(dict(arch=arch, method=method, step=step, split=name, val_loss=vloss,
+                                    dr_risk=dr_risk, r_loss=r_loss,
                                     pehe=np.sqrt(np.mean((pred - tau) ** 2)), ate_err=pred.mean() - tau.mean()))
     return out
+
+
+def crossfit_outcomes(X, t, y, seed, k=5):
+    """Out-of-fold LightGBM T-learner predictions of mu0, mu1 (nuisances for causal model selection)."""
+    from sklearn.model_selection import StratifiedKFold
+    from lightgbm import LGBMRegressor
+    mu = np.zeros((len(t), 2))
+    for fit_idx, pred_idx in StratifiedKFold(k, shuffle=True, random_state=seed).split(X, t):
+        for arm in (0, 1):
+            j = fit_idx[t[fit_idx] == arm]
+            m = LGBMRegressor(n_estimators=200, learning_rate=0.05, num_leaves=7, min_child_samples=10,
+                              n_jobs=1, verbose=-1).fit(X[j], y[j])
+            mu[pred_idx, arm] = m.predict(X[pred_idx])
+    return mu[:, 0], mu[:, 1]
 
 
 def run_rep(X, t, y, tau, Xte, tau_te, steps, checkpoints, seed, archs, val_frac=0.3):
@@ -109,7 +131,8 @@ def run_rep(X, t, y, tau, Xte, tau_te, steps, checkpoints, seed, archs, val_frac
     tr, va = train_test_split(np.arange(len(t)), test_size=val_frac, stratify=t, random_state=seed)
     pm = default_propensity_model().fit(X[tr], t[tr])
     e = np.clip(pm.predict_proba(X)[:, 1], 0.01, 0.99)
-    val = (X[va], t[va], y[va], e[va])
+    mu0, mu1 = crossfit_outcomes(X, t, y, seed)
+    val = (X[va], t[va], y[va], e[va], mu0[va], mu1[va])
     ev = {'in': (X, tau), 'out': (Xte, tau_te)}
     res = []
     for arch in archs:
@@ -159,7 +182,9 @@ if __name__ == '__main__':
     df = pd.DataFrame([x for rr in res for x in rr])
     df.to_csv(a.o, index=False)
     out = df[df.split == 'out']
-    best = out.loc[out.groupby(['arch', 'method', 'seed'] + (['kappa'] if 'kappa' in out else []))['val_loss'].idxmin()]
+    g = ['arch', 'method', 'seed'] + (['kappa'] if 'kappa' in out else [])
     keys = ['arch', 'method'] + (['kappa'] if a.dataset == 'synthetic' else [])
-    print('Out-of-sample sqrt(PEHE), early-stopped on each method\'s validation loss')
-    print(best.groupby(keys)['pehe'].mean().unstack(keys[-1] if a.dataset == 'synthetic' else 'arch').round(3).to_string())
+    for crit in ('val_loss', 'dr_risk', 'r_loss'):
+        best = out.loc[out.groupby(g)[crit].idxmin()]
+        print(f'Out-of-sample sqrt(PEHE), checkpoint selected by {crit}')
+        print(best.groupby(keys)['pehe'].mean().unstack(keys[-1] if a.dataset == 'synthetic' else 'arch').round(3).to_string())
