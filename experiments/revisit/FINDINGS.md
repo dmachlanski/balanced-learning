@@ -26,8 +26,13 @@
    Propensity-sampled batches help TARNet under strong confounding (~15% lower √PEHE when early-stopped,
    ~35% with the best stopping step in hindsight) but hurt an S-net and hurt on IHDP. In every case they
    perform about the same as simply weighting the loss with the same weights, which any neural network can do.
-   The most promising lead is model selection. The balancing gain is real but shows up *early* in
-   training, and early stopping on factual validation loss mostly misses it.
+   The balancing gain is real but shows up *early* in training, and early stopping on factual
+   validation loss mostly misses it.
+6. **Causal model selection recovers most of that gain, but only where balancing helps.** Choosing the
+   stopping step by **R-loss** on the validation split makes overlap-balanced TARNet **34% better than
+   uniform** at κ=3 (√PEHE 0.70 vs 1.03, wins 95% of reps). With factual early stopping the margin is 14%.
+   That recovers ~2/3 of the gap to the oracle. DR-risk selection is less reliable under strong
+   confounding. Neither criterion rescues the S-net or IHDP: there, even the oracle says balancing hurts.
 
 ## Why count balancing can't remove confounding
 
@@ -200,6 +205,64 @@ Observations:
   0.92 instead of the oracle 0.59. Factual loss is a poor proxy for PEHE, which is a known problem
   in causal model selection.
 
+## Causal model selection for balanced training
+
+Factual validation loss can't see counterfactual error, so I compared it with two standard causal
+criteria, each computed on the validation split at every checkpoint (`run_neural.py`,
+`analyze_selection.py`):
+
+* **DR risk:** mean (τ̂(x) − φ)², where φ = μ̂₁ − μ̂₀ + t(y − μ̂₁)/ê − (1−t)(y − μ̂₀)/(1−ê) is the doubly robust pseudo-outcome.
+* **R-loss:** mean ((y − m̂(x)) − (t − ê(x))·τ̂(x))², with m̂ = ê·μ̂₁ + (1−ê)·μ̂₀.
+
+The nuisances are 5-fold cross-fitted LightGBM outcome models per arm, so no validation unit's own
+outcome is used to predict for it, and ê is the logistic propensity fit on the training split.
+Count-balanced batches were dropped from this round.
+
+![model selection](results/neural_selection.png)
+
+TARNet, synthetic data, mean out-of-sample √PEHE by stopping rule:
+
+| κ | method | factual loss | DR risk | R-loss | oracle |
+|---|---|---|---|---|---|
+| 2 | uniform batches | 0.89 | 0.89 | 0.87 | 0.72 |
+| 2 | overlap-sampled batches | 0.78 | 0.68 | **0.64** | 0.53 |
+| 2 | overlap-weighted loss | 0.74 | 0.68 | **0.63** | 0.53 |
+| 3 | uniform batches | 1.07 | 1.11 | 1.03 | 0.91 |
+| 3 | overlap-sampled batches | 0.92 | 0.94 | **0.70** | 0.59 |
+| 3 | overlap-weighted loss | 0.89 | 0.93 | **0.71** | 0.58 |
+
+Paired against uniform batches (same criterion), overlap-sampled TARNet:
+
+| κ | factual loss | DR risk | R-loss | oracle |
+|---|---|---|---|---|
+| 2 | 0.88 (wins 65%) | 0.76 (95%) | **0.74 (90%)** | 0.74 (100%) |
+| 3 | 0.86 (80%) | 0.84 (90%) | **0.66 (95%)** | 0.65 (100%) |
+
+All numbers, including the IPW variants and the S-net, are in `results/neural_selection.txt`.
+
+Observations:
+* **R-loss closes most of the oracle gap for balanced TARNet.** For overlap-sampled batches it
+  closes 57% (κ=2) to 67% (κ=3) of the gap between factual stopping and the oracle, and
+  the improvement over uniform matches the oracle's (0.66 vs 0.65 at κ=3). It barely changes the
+  uniform-batch result, which is expected: a model trained on the confounded distribution has
+  no good checkpoint for the criterion to find.
+* **DR risk is noisier.** It helps at κ=2 but not at κ=3, where inverse-propensity terms
+  with ê near the clip dominate the pseudo-outcome.
+* **Sampled and weighted variants remain indistinguishable** under every criterion.
+* **No help where balancing doesn't help.** For the S-net at κ ≥ 1, balanced variants are 4–30% worse
+  than uniform under *every* criterion, including the oracle (all equal at κ=0). On IHDP they are 3–11% worse under every
+  criterion, oracle included. So the IHDP result is not a selection failure: balancing itself
+  doesn't pay off there. Causal criteria were also slightly *worse* than factual loss for the
+  uniform S-net and on IHDP, where the cross-fitted LightGBM nuisances are noisier than the
+  networks being selected.
+* **Choosing among methods is harder than choosing a stopping step.** When R-loss picks the
+  (method, step) pair jointly within TARNet, it lands on 0.83 at κ=3. That beats any uniform-batch
+  TARNet (≥1.03) but is well short of 0.70, because it picks an overlap model in only 35% of reps.
+  Selecting jointly across *both* architectures, the oracle always picks the S-net. R-loss does so
+  75–95% of the time (√PEHE 0.38–0.55). DR risk is systematically fooled into picking TARNet at
+  κ ≥ 2 (95% of reps), giving 0.80–1.10. In this DGP, the best practical pipeline is still a
+  uniform S-net with factual stopping (0.30–0.42).
+
 ## Verdict
 
 * **As originally formulated:** not a good idea. It addresses the wrong imbalance, and that is
@@ -212,20 +275,25 @@ Observations:
   under strong confounding) but are not better than a one-line weighted loss. So "networks can't
   take sample weights" is not a strong motivation: they can, trivially. Sampling remains useful
   for genuinely black-box learners, as in the LightGBM result.
+* **Balanced training needs causal model selection.** With R-loss stopping, overlap-balanced
+  TARNet goes from 14% to 34% better than uniform under strong confounding, about the oracle's margin.
+  Balancing plus factual early stopping is the wrong combination: it gives up most of the benefit.
 * **As a research contribution:** thin by itself (costing + IPW/overlap weights are known;
   balancing representations such as CFR/Shalit et al. 2017 and weighted variants
   such as Johansson et al. are close relatives). Angles that could make it interesting:
   1. Why bagged rejection sampling beats weighted fits for tree ensembles (the LightGBM T result),
      and whether that holds across DGPs and real benchmarks.
-  2. **Model selection for balanced training.** The neural results show a large balancing gain
-     (oracle 0.59 vs 0.91 for TARNet) that factual early stopping throws away. Selecting the
-     checkpoint with a causal criterion (DR pseudo-outcome or R-loss on the validation split)
-     could recover it. This is the cheapest next experiment.
+  2. **Balancing + R-loss selection as a package.** R-loss recovers ~2/3 of the oracle gain for
+     balanced TARNet. Open questions: whether this holds for other two-headed or representation
+     models (CFR, DragonNet) and real benchmarks, and how to make *joint* selection across methods
+     and architectures reliable (it currently trails the oracle badly).
   3. Tempering between count/overlap/IPW (accept ∝ (1−e)^α) chosen by validation, to trade bias for variance.
   4. Combining resampling with doubly robust pseudo-outcomes (DR-learner) instead of S/T-learners.
 
 ## Caveats
 
+* Model-selection nuisances are a single LightGBM configuration; better nuisances would likely
+  help DR risk most.
 * One synthetic data-generating process, fixed hyperparameters (one small architecture for the neural nets), and a logistic propensity model that is
   correctly specified in the synthetic case. JOBS/TWINS/NEWS were not run, because the data isn't in the repo.
 * **Bug found along the way that also affects the existing benchmark:** `LogisticRegressionCV`
@@ -240,8 +308,11 @@ cd experiments/revisit
 python run_synthetic.py                      # ~25 min on 4 cores
 python run_ihdp.py --data_path <dir with ihdp_npci_1-100.{train,test}.npz>
 python balance_check.py <same dir>
-python run_neural.py --dataset synthetic --reps 20 -o results/neural_synthetic.csv   # ~25 min
-python run_neural.py --dataset ihdp --data_path <dir> --reps 100 -o results/neural_ihdp.csv
+# first neural round (results/neural_*.csv) was run before count batches were dropped
+# model-selection round (current run_neural.py: no count batches, logs DR risk / R-loss)
+python run_neural.py --dataset synthetic --reps 20 -o results/neural_sel_synthetic.csv
+python run_neural.py --dataset ihdp --data_path <dir> --reps 100 -o results/neural_sel_ihdp.csv
+python analyze_selection.py > results/neural_selection.txt
 python plots.py
 ```
 Dependencies: numpy, pandas, scikit-learn, lightgbm, matplotlib, joblib, torch (CPU is fine; no econml needed).

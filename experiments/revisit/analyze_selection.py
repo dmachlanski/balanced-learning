@@ -1,5 +1,4 @@
 """Model selection for balanced neural training: factual vs causal (DR risk, R-loss) vs oracle."""
-import sys
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -51,7 +50,8 @@ def report(df, extra, name):
         j = joint(out, extra, scope)
         lv2 = ['criterion'] + extra + (['arch'] if scope == 'arch' else [])
         print(f'\n--- {name}: joint (method, step) selection within {scope} ---')
-        print(j.groupby(lv2)['pehe'].mean().unstack('criterion').round(3).to_string())
+        m = j.groupby(lv2)['pehe'].mean()
+        print((m.unstack('criterion') if len(lv2) > 1 else m).round(3).to_string())
         print('share of chosen methods:')
         print(j.groupby(lv2)['method'].value_counts(normalize=True).unstack().fillna(0).round(2).to_string())
         if scope == 'all':
@@ -61,7 +61,10 @@ def report(df, extra, name):
 
 
 def plot(panels, fname):
-    fig, axes = plt.subplots(1, len(panels), figsize=(3.4 * len(panels), 3.6), sharey=False)
+    ncol = 3
+    nrow = int(np.ceil(len(panels) / ncol))
+    fig, axes = plt.subplots(nrow, ncol, figsize=(13, 3.6 * nrow), squeeze=False)
+    axes = axes.ravel()
     xs = np.arange(len(CRITS))
     for ax, (title, pm) in zip(axes, panels):
         for k, m in enumerate(METHODS):
@@ -75,23 +78,20 @@ def plot(panels, fname):
         ax.set_xticklabels(list(CRITS.values()), rotation=20)
         ax.set_title(title, color='#191919', fontsize=10)
         ax.set_ylim(bottom=0)
-    axes[0].set_ylabel('out-of-sample √PEHE')
+    for r in range(nrow):
+        axes[r * ncol].set_ylabel('out-of-sample √PEHE')
     h, l = axes[0].get_legend_handles_labels()
     fig.legend(h, l, frameon=False, ncol=5, loc='lower center', fontsize=9)
-    fig.tight_layout(rect=(0, 0.1, 1, 1))
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
     fig.savefig(fname, dpi=150)
 
 
 if __name__ == '__main__':
     syn = pd.read_csv('results/neural_sel_synthetic.csv')
     pm_s = report(syn, ['kappa'], 'synthetic')
-    panels = [(f'{ANAMES[a]}, synthetic κ={k:g}', pm_s[(pm_s.arch == a) & (pm_s.kappa == k)])
-              for a in ('tarnet', 'snet') for k in (2.0, 3.0)]
-    if len(sys.argv) > 1 or True:
-        try:
-            ih = pd.read_csv('results/neural_sel_ihdp.csv')
-            pm_i = report(ih, [], 'IHDP')
-            panels += [(f'{ANAMES[a]}, IHDP', pm_i[pm_i.arch == a]) for a in ('tarnet', 'snet')]
-        except FileNotFoundError:
-            pass
+    pm_i = report(pd.read_csv('results/neural_sel_ihdp.csv'), [], 'IHDP')
+    panels = []
+    for a in ('tarnet', 'snet'):
+        panels += [(f'{ANAMES[a]}, synthetic κ={k:g}', pm_s[(pm_s.arch == a) & (pm_s.kappa == k)]) for k in (2.0, 3.0)]
+        panels.append((f'{ANAMES[a]}, IHDP-100', pm_i[pm_i.arch == a]))
     plot(panels, 'results/neural_selection.png')

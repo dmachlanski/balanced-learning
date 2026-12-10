@@ -1,0 +1,218 @@
+
+=== synthetic: mean out-of-sample sqrt(PEHE) by selection criterion ===
+criterion                    val_loss  dr_risk  r_loss  oracle
+arch   kappa method                                           
+snet   0.0   ipw-sample         0.323    0.392   0.384   0.293
+             ipw-weight         0.331    0.383   0.380   0.295
+             overlap-sample     0.326    0.375   0.384   0.294
+             overlap-weight     0.330    0.383   0.380   0.295
+             uniform            0.322    0.376   0.382   0.278
+       1.0   ipw-sample         0.347    0.362   0.367   0.301
+             ipw-weight         0.339    0.344   0.342   0.294
+             overlap-sample     0.353    0.388   0.389   0.331
+             overlap-weight     0.348    0.362   0.372   0.316
+             uniform            0.300    0.315   0.326   0.269
+       2.0   ipw-sample         0.384    0.414   0.380   0.343
+             ipw-weight         0.383    0.415   0.391   0.334
+             overlap-sample     0.421    0.444   0.432   0.390
+             overlap-weight     0.423    0.438   0.421   0.383
+             uniform            0.329    0.363   0.339   0.301
+       3.0   ipw-sample         0.452    0.494   0.472   0.389
+             ipw-weight         0.459    0.486   0.465   0.375
+             overlap-sample     0.466    0.532   0.484   0.425
+             overlap-weight     0.483    0.487   0.456   0.418
+             uniform            0.422    0.428   0.438   0.358
+tarnet 0.0   ipw-sample         0.623    0.532   0.522   0.462
+             ipw-weight         0.651    0.552   0.544   0.495
+             overlap-sample     0.619    0.541   0.535   0.466
+             overlap-weight     0.651    0.550   0.543   0.494
+             uniform            0.631    0.547   0.540   0.482
+       1.0   ipw-sample         0.665    0.585   0.576   0.525
+             ipw-weight         0.670    0.626   0.606   0.528
+             overlap-sample     0.650    0.584   0.553   0.486
+             overlap-weight     0.652    0.543   0.530   0.485
+             uniform            0.690    0.682   0.636   0.557
+       2.0   ipw-sample         0.825    0.810   0.803   0.695
+             ipw-weight         0.808    0.840   0.792   0.691
+             overlap-sample     0.783    0.684   0.641   0.533
+             overlap-weight     0.740    0.680   0.632   0.527
+             uniform            0.890    0.886   0.872   0.724
+       3.0   ipw-sample         1.029    1.105   0.994   0.807
+             ipw-weight         1.004    1.092   0.969   0.794
+             overlap-sample     0.915    0.941   0.697   0.590
+             overlap-weight     0.891    0.931   0.705   0.583
+             uniform            1.068    1.105   1.033   0.911
+
+--- synthetic: geo-mean ratio vs uniform (same criterion), win rate ---
+                            ratio                                                 win                                         
+method                 ipw-sample ipw-weight overlap-sample overlap-weight ipw-sample ipw-weight overlap-sample overlap-weight
+arch   criterion kappa                                                                                                        
+snet   dr_risk   0.0         1.04       1.02           1.00           1.02       0.40       0.30           0.45           0.25
+                 1.0         1.14       1.09           1.23           1.15       0.10       0.20           0.00           0.10
+                 2.0         1.15       1.15           1.24           1.22       0.35       0.30           0.10           0.05
+                 3.0         1.15       1.12           1.25           1.15       0.30       0.40           0.20           0.30
+       oracle    0.0         1.05       1.06           1.06           1.06       0.25       0.10           0.15           0.10
+                 1.0         1.12       1.09           1.23           1.18       0.05       0.05           0.00           0.00
+                 2.0         1.14       1.11           1.30           1.27       0.15       0.25           0.00           0.00
+                 3.0         1.08       1.04           1.20           1.18       0.35       0.50           0.10           0.15
+       r_loss    0.0         1.00       0.99           1.00           0.99       0.55       0.40           0.45           0.35
+                 1.0         1.12       1.04           1.19           1.14       0.20       0.35           0.00           0.10
+                 2.0         1.12       1.15           1.27           1.24       0.20       0.25           0.00           0.05
+                 3.0         1.08       1.04           1.12           1.06       0.35       0.55           0.25           0.40
+       val_loss  0.0         1.00       1.02           1.01           1.02       0.55       0.35           0.45           0.35
+                 1.0         1.16       1.14           1.18           1.16       0.15       0.20           0.00           0.10
+                 2.0         1.17       1.17           1.28           1.29       0.15       0.20           0.00           0.00
+                 3.0         1.06       1.07           1.12           1.16       0.30       0.35           0.30           0.25
+tarnet dr_risk   0.0         0.97       1.01           0.98           1.01       0.65       0.40           0.65           0.40
+                 1.0         0.86       0.91           0.86           0.79       0.90       0.70           0.75           0.80
+                 2.0         0.91       0.94           0.76           0.76       0.70       0.50           0.95           0.85
+                 3.0         0.99       0.99           0.84           0.82       0.50       0.55           0.90           0.65
+       oracle    0.0         0.96       1.03           0.96           1.02       0.70       0.35           0.65           0.35
+                 1.0         0.95       0.95           0.87           0.87       0.65       0.60           0.80           0.80
+                 2.0         0.96       0.95           0.74           0.73       0.55       0.55           1.00           1.00
+                 3.0         0.89       0.87           0.65           0.64       0.80       0.90           1.00           1.00
+       r_loss    0.0         0.96       1.01           0.98           1.01       0.65       0.55           0.60           0.55
+                 1.0         0.91       0.94           0.87           0.83       0.80       0.60           0.80           0.90
+                 2.0         0.93       0.91           0.74           0.73       0.60       0.70           0.90           0.90
+                 3.0         0.95       0.94           0.66           0.68       0.70       0.70           0.95           0.90
+       val_loss  0.0         0.99       1.03           0.99           1.03       0.50       0.30           0.60           0.30
+                 1.0         0.96       0.97           0.94           0.94       0.70       0.45           0.60           0.50
+                 2.0         0.94       0.92           0.88           0.83       0.60       0.65           0.65           0.70
+                 3.0         0.95       0.93           0.86           0.83       0.75       0.65           0.80           0.85
+
+--- synthetic: joint (method, step) selection within arch ---
+criterion     dr_risk  oracle  r_loss
+kappa arch                           
+0.0   snet      0.382   0.275   0.378
+      tarnet    0.547   0.446   0.517
+1.0   snet      0.334   0.267   0.352
+      tarnet    0.623   0.456   0.561
+2.0   snet      0.396   0.296   0.368
+      tarnet    0.828   0.505   0.648
+3.0   snet      0.476   0.336   0.459
+      tarnet    1.138   0.554   0.827
+share of chosen methods:
+method                  ipw-sample  ipw-weight  overlap-sample  overlap-weight  uniform
+criterion kappa arch                                                                   
+dr_risk   0.0   snet          0.25        0.00            0.10            0.20     0.45
+                tarnet        0.10        0.05            0.20            0.15     0.50
+          1.0   snet          0.20        0.10            0.05            0.10     0.55
+                tarnet        0.20        0.15            0.10            0.30     0.25
+          2.0   snet          0.20        0.35            0.05            0.10     0.30
+                tarnet        0.10        0.15            0.10            0.15     0.50
+          3.0   snet          0.35        0.40            0.00            0.00     0.25
+                tarnet        0.20        0.30            0.05            0.00     0.45
+oracle    0.0   snet          0.10        0.00            0.15            0.05     0.70
+                tarnet        0.40        0.15            0.40            0.00     0.05
+          1.0   snet          0.00        0.05            0.00            0.00     0.95
+                tarnet        0.10        0.10            0.35            0.40     0.05
+          2.0   snet          0.10        0.20            0.00            0.00     0.70
+                tarnet        0.00        0.05            0.50            0.45     0.00
+          3.0   snet          0.15        0.30            0.05            0.05     0.45
+                tarnet        0.00        0.05            0.55            0.40     0.00
+r_loss    0.0   snet          0.25        0.05            0.05            0.20     0.45
+                tarnet        0.20        0.05            0.10            0.20     0.45
+          1.0   snet          0.10        0.25            0.20            0.05     0.40
+                tarnet        0.20        0.20            0.20            0.35     0.05
+          2.0   snet          0.20        0.30            0.05            0.10     0.35
+                tarnet        0.10        0.05            0.15            0.50     0.20
+          3.0   snet          0.20        0.35            0.05            0.00     0.40
+                tarnet        0.10        0.30            0.15            0.20     0.25
+
+--- synthetic: joint (method, step) selection within all ---
+criterion  dr_risk  oracle  r_loss
+kappa                             
+0.0          0.420   0.275   0.405
+1.0          0.483   0.267   0.410
+2.0          0.803   0.296   0.381
+3.0          1.099   0.336   0.547
+share of chosen methods:
+method           ipw-sample  ipw-weight  overlap-sample  overlap-weight  uniform
+criterion kappa                                                                 
+dr_risk   0.0          0.20        0.00            0.10            0.15     0.55
+          1.0          0.20        0.15            0.10            0.15     0.40
+          2.0          0.15        0.15            0.10            0.15     0.45
+          3.0          0.20        0.25            0.05            0.00     0.50
+oracle    0.0          0.10        0.00            0.15            0.05     0.70
+          1.0          0.00        0.05            0.00            0.00     0.95
+          2.0          0.10        0.20            0.00            0.00     0.70
+          3.0          0.15        0.30            0.05            0.05     0.45
+r_loss    0.0          0.15        0.05            0.05            0.25     0.50
+          1.0          0.10        0.35            0.25            0.05     0.25
+          2.0          0.20        0.25            0.05            0.15     0.35
+          3.0          0.20        0.30            0.10            0.00     0.40
+share of chosen archs:
+arch             snet  tarnet
+criterion kappa              
+dr_risk   0.0    0.80    0.20
+          1.0    0.50    0.50
+          2.0    0.05    0.95
+          3.0    0.05    0.95
+oracle    0.0    1.00    0.00
+          1.0    1.00    0.00
+          2.0    1.00    0.00
+          3.0    1.00    0.00
+r_loss    0.0    0.85    0.15
+          1.0    0.80    0.20
+          2.0    0.95    0.05
+          3.0    0.75    0.25
+
+=== IHDP: mean out-of-sample sqrt(PEHE) by selection criterion ===
+criterion              val_loss  dr_risk  r_loss  oracle
+arch   method                                           
+snet   ipw-sample         1.593    1.541   1.551   1.438
+       ipw-weight         1.598    1.578   1.560   1.455
+       overlap-sample     1.585    1.560   1.586   1.445
+       overlap-weight     1.578    1.573   1.573   1.455
+       uniform            1.477    1.453   1.481   1.347
+tarnet ipw-sample         1.372    1.413   1.434   1.279
+       ipw-weight         1.318    1.355   1.382   1.232
+       overlap-sample     1.393    1.423   1.472   1.292
+       overlap-weight     1.349    1.393   1.394   1.250
+       uniform            1.275    1.301   1.341   1.172
+
+--- IHDP: geo-mean ratio vs uniform (same criterion), win rate ---
+                      ratio                                                 win                                         
+method           ipw-sample ipw-weight overlap-sample overlap-weight ipw-sample ipw-weight overlap-sample overlap-weight
+arch   criterion                                                                                                        
+snet   dr_risk         1.08       1.09           1.08           1.09       0.36       0.32           0.31           0.28
+       oracle          1.09       1.09           1.08           1.08       0.31       0.28           0.23           0.31
+       r_loss          1.07       1.07           1.08           1.07       0.38       0.33           0.29           0.35
+       val_loss        1.08       1.07           1.07           1.06       0.35       0.30           0.36           0.38
+tarnet dr_risk         1.11       1.05           1.11           1.07       0.29       0.27           0.29           0.20
+       oracle          1.11       1.06           1.11           1.07       0.21       0.13           0.20           0.16
+       r_loss          1.09       1.05           1.10           1.05       0.31       0.33           0.31           0.28
+       val_loss        1.09       1.03           1.10           1.06       0.27       0.35           0.27           0.31
+
+--- IHDP: joint (method, step) selection within arch ---
+criterion  dr_risk  oracle  r_loss
+arch                              
+snet         1.468   1.309   1.482
+tarnet       1.311   1.148   1.394
+share of chosen methods:
+method            ipw-sample  ipw-weight  overlap-sample  overlap-weight  uniform
+criterion arch                                                                   
+dr_risk   snet          0.14        0.07            0.12            0.14     0.53
+          tarnet        0.09        0.17            0.15            0.13     0.46
+oracle    snet          0.16        0.09            0.11            0.08     0.56
+          tarnet        0.13        0.06            0.14            0.06     0.61
+r_loss    snet          0.20        0.09            0.11            0.17     0.43
+          tarnet        0.20        0.15            0.19            0.11     0.35
+
+--- IHDP: joint (method, step) selection within all ---
+criterion
+dr_risk    1.310
+oracle     1.060
+r_loss     1.387
+share of chosen methods:
+method     ipw-sample  ipw-weight  overlap-sample  overlap-weight  uniform
+criterion                                                                 
+dr_risk          0.11        0.09            0.13            0.19     0.48
+oracle           0.16        0.08            0.11            0.05     0.60
+r_loss           0.25        0.11            0.13            0.16     0.35
+share of chosen archs:
+arch       snet  tarnet
+criterion              
+dr_risk    0.44    0.56
+oracle     0.42    0.58
+r_loss     0.40    0.60
