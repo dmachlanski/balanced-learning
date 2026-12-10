@@ -1,5 +1,18 @@
 # Revisiting "balanced learning": does treatment-aware resampling debias CATE estimation?
 
+> **Status: closed (December 2026).** The idea is dropped. Balancing by treatment counts alone
+> cannot remove confounding. Balancing by propensity does, where it helps at all, but for neural nets
+> trained with minibatches, propensity-*sampled* batches never beat a propensity-*weighted* loss
+> with the same weights. That held across both architectures, every confounding level, IHDP and all
+> four stopping rules, and the weighted loss is cheaper. Making the batches adaptive does not change
+> this: with per-example losses, any adaptive sampling rule has a weighted-loss twin with the same
+> expected gradient. The only setting where batch construction can't be replaced by weighting is
+> objectives computed over the whole batch (e.g. CFR's distance penalty between arms, matched-pair
+> losses). That area already has close prior work (Perfect Match, Schwab et al. 2018) and was not
+> pursued. Lessons kept: (i) balancing helps two-headed models such as TARNet under strong
+> confounding, and (ii) only when paired with causal model selection (R-loss), not factual early
+> stopping. Both are known results.
+
 ## TL;DR
 
 1. **The original idea (`OLearner`) cannot work as a debiasing method, for a structural reason.**
@@ -296,10 +309,14 @@ Observations:
   help DR risk most.
 * One synthetic data-generating process, fixed hyperparameters (one small architecture for the neural nets), and a logistic propensity model that is
   correctly specified in the synthetic case. JOBS/TWINS/NEWS were not run, because the data isn't in the repo.
-* **Bug found along the way that also affects the existing benchmark:** `LogisticRegressionCV`
-  with its default (accuracy) scoring picks C ≈ 1e‑4 on imbalanced data like IHDP, giving an essentially constant
-  propensity (0.176–0.188); this happened in 9 of the first 10 IHDP replications with `main.py`'s settings. `main.py`'s `_get_classifier('lr')` uses that default, so the `*-ipw`
-  baselines that use `--ipw lr` are likely close to unweighted. Fix: `scoring='neg_log_loss'`.
+* **Bug found along the way in the existing benchmark (now fixed in `main.py`):** `LogisticRegressionCV`
+  with its default (accuracy) scoring picks C ≈ 1e‑4 on imbalanced data like IHDP, giving an essentially
+  constant propensity (0.176–0.188). With `main.py`'s settings this happened in 9 of the first 10 IHDP replications
+  (sd of control IPW weights ≈ 0.003, vs 0.16–0.19 after the fix). It affected every model whose propensity comes from
+  `_get_classifier('lr')`: the `*-ipw` baselines with `--ipw lr`, and DML / DR-learner / X-learner with `--ebm lr`
+  (both defaults). The fix is `scoring='neg_log_loss'`. On the first 10 IHDP replications, test ATE error went from 0.64 to 0.48 for `lr-ipw`
+  and from 0.70 to 0.45 for `dr`. PEHE was essentially unchanged. Results produced with the old code for
+  those models should be rerun. A second bug, also fixed: `--em lr-ipw` always crashed (`_get_regressor` did not recognise it).
 
 ## Reproduce
 

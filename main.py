@@ -153,7 +153,9 @@ def _get_classifier(name, options):
     if name in ('ridge', 'ridge-ipw'):
         result = RidgeCVClassifier(cv=options.cv)
     elif name == 'lr':
-        result = LogisticRegressionCV(cv=options.cv, n_jobs=1, random_state=options.seed)
+        # Score by log-loss: the default (accuracy) favours the strongest regularisation on imbalanced
+        # treatment, which collapses the propensity to a near-constant (e.g. on IHDP).
+        result = LogisticRegressionCV(cv=options.cv, n_jobs=1, random_state=options.seed, scoring='neg_log_loss', max_iter=5000)
     elif name == 'lasso':
         result = LassoLarsCVClassifier(cv=options.cv, n_jobs=1)
     elif name in ('dt', 'dt-ipw'):
@@ -181,7 +183,7 @@ def _get_regressor(name, options):
         result = DummyRegressor()
     elif name in ('ridge', 'ridge-ipw'):
         result = RidgeCV(cv=options.cv)
-    elif name == 'lr':
+    elif name in ('lr', 'lr-ipw'):
         result = LinearRegression(n_jobs=1)
     elif name == 'lasso':
         #result = GridSearchCV(LassoLarsCV(cv=options.cv, n_jobs=options.n_jobs), param_grid={'max_iter': [10, 20, 100]}, n_jobs=1, cv=options.cv)
